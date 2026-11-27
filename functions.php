@@ -102,10 +102,15 @@ function remove_draft_widget()
 
 function pardot_head_script() {
     ?>
-    <script>
+    <script nitro-exclude>
         function getParamFromParentURL(p) {
             var match = RegExp('[?&]' + p + '=([^&]*)').exec(window.location.search);
-            return match && decodeURIComponent(match[1].replace(/\+/g, ' '));
+            if (!match) return null;
+            try {
+                return decodeURIComponent(match[1].replace(/\+/g, ' '));
+            } catch (e) {
+                return null; // malformed % sequence in the URL
+            }
         }
 
         // Tracking parameters to forward from the parent page URL into the Pardot iframes.
@@ -113,6 +118,47 @@ function pardot_head_script() {
             'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term',
             'gclid', 'gclsrc'
         ];
+
+        // Multi-page journeys: a visitor often lands on one page with UTMs / a gclid and
+        // converts on another (e.g. homepage -> /pricing/), where the URL has no params.
+        // So the landing params are kept in sessionStorage for the rest of the visit.
+        //  - If the current URL carries ANY tracking param, that set is used and replaces
+        //    whatever was stored (a new ad click supersedes the old one; sets are never
+        //    mixed, so a gclid from one click is never paired with UTMs from another).
+        //  - If the current URL carries none, the stored set from earlier in the visit is used.
+        var pardotStorageKey = 'ps_tracking_params';
+
+        function resolvePardotTrackingValues() {
+            var fromUrl = {};
+            var hasUrlParams = false;
+            pardotTrackingParams.forEach(function(key) {
+                var value = getParamFromParentURL(key);
+                if (value) {
+                    fromUrl[key] = value;
+                    hasUrlParams = true;
+                }
+            });
+
+            if (hasUrlParams) {
+                try {
+                    window.sessionStorage.setItem(pardotStorageKey, JSON.stringify(fromUrl));
+                } catch (e) {} // storage blocked or full: still works for this page
+                return fromUrl;
+            }
+
+            var stored = {};
+            try {
+                var parsed = JSON.parse(window.sessionStorage.getItem(pardotStorageKey) || '{}') || {};
+                pardotTrackingParams.forEach(function(key) {
+                    if (typeof parsed[key] === 'string' && parsed[key] !== '') {
+                        stored[key] = parsed[key];
+                    }
+                });
+            } catch (e) {}
+            return stored;
+        }
+
+        var pardotTrackingValues = resolvePardotTrackingValues();
 
         // Match Pardot form iframes by their account path (host-agnostic: works on live,
         // on the rewritten staging domain, and if the tracker subdomain ever changes).
@@ -137,7 +183,7 @@ function pardot_head_script() {
             var newSrc = currentSrc;
 
             pardotTrackingParams.forEach(function(key) {
-                var value = getParamFromParentURL(key);
+                var value = pardotTrackingValues[key];
                 if (!value) return;
                 // Only append if not already present, to avoid duplicates.
                 if (newSrc.indexOf(key + '=') === -1) {
@@ -172,8 +218,8 @@ function pardot_head_script() {
         }
 
         // Run as early as possible, and keep watching for lazy/late iframes.
-        // NOTE: this script must also be EXCLUDED from NitroPack's "Delay JavaScript"
-        // on the live site, or it will not run until the visitor interacts with the page.
+        // NOTE: the `nitro-exclude` attribute on this <script> keeps it out of NitroPack's
+        // "Delay JavaScript"; without it, nothing here runs until the visitor interacts.
         function runPardotTrackingParams() {
             passTrackingParamsToAllPardotIframes();
             watchForPardotIframes();

@@ -1,36 +1,39 @@
 <?php
 
-/* Salesforce/Pardot tracking code */
-add_action('wp_footer', 'pardot_tracking_func');
+/*
+ * Salesforce/Pardot (Account Engagement) visitor tracking code.
+ *
+ * Runs in <head> so the page view (with the real external referrer) is recorded on
+ * page load, before any Pardot form iframe loads. If the form iframe is the first
+ * thing Pardot sees, the lead's first referrer becomes our own page.
+ *
+ * - `nitro-exclude` stops NitroPack delaying this until the visitor interacts.
+ * - pd.js is injected by script (no static <script src>), so NitroPack cannot
+ *   re-host or minify it: it always loads fresh from the tracker domain.
+ * - piHostname is the first-party tracker domain, so tracking is first-party.
+ * - pd.js is loaded immediately rather than on window `load` (the stock snippet
+ *   waits for `load`, which can be after an above-the-fold form iframe has loaded).
+ *
+ * The old `#myiframe` query-string append that lived here has been removed: the
+ * script in functions.php (pardot_head_script) decorates every Pardot form iframe.
+ */
+// Priority 5: after the <title> tag (pd.js reports the page title), before the iframe script.
+add_action('wp_head', 'pardot_tracking_func', 5);
 function pardot_tracking_func(){
 ?>
-<script type="text/javascript">
-var iframe = document.getElementById('myiframe');
-iframe.src = iframe.src + window.location.search;
-</script>
-<script type="text/javascript">
+<script type="text/javascript" nitro-exclude>
 piAId = '831213';
 piCId = '99719';
-</script>
-<script type="text/javascript" src="https://pi.pardot.com/pd.js"></script>
-<script>
-    /*
-piHostname = 'pi.pardot.com';
- 
+piHostname = 'safe.peoplesafe.co.uk';
 (function() {
-    function async_load(){
-        var s = document.createElement('script'); s.type = 'text/javascript';
-        s.src = ('https:' == document.location.protocol ? 'https://pi' : 'http://cdn') + '.pardot.com/pd.js';
-        var c = document.getElementsByTagName('script')[0]; c.parentNode.insertBefore(s, c);
-    }
-    if(window.attachEvent) {
-        window.attachEvent('onload', async_load);
-    }
-    else {
-        window.addEventListener('load', async_load, false);
-    }
+    var s = document.createElement('script');
+    s.type = 'text/javascript';
+    s.async = true;
+    s.setAttribute('nitro-exclude', '');
+    s.src = 'https://' + piHostname + '/pd.js';
+    var c = document.getElementsByTagName('script')[0];
+    c.parentNode.insertBefore(s, c);
 })();
-    */
 </script>
 <?php
 };

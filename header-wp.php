@@ -30,7 +30,8 @@ defined('ABSPATH') || exit;
     if (get_field('gtm_property','options')) {
         ?>
 <!-- Google Tag Manager -->
-<script>
+<?php // nitro-exclude: load GTM on page load, not on first interaction (NitroPack "Delay JavaScript"). ?>
+<script nitro-exclude>
   <?php
 if (is_singular('guides') || is_post_type_archive('guides')) {
     ?>
