@@ -316,6 +316,12 @@ if (strpos($request_uri, '/products/') !== false) {
     $show_footer_block = true;
 }
 
+// The "Chat with Nexi" page embeds the chat inline, so it must never also get the
+// floating launcher (Zendesk does not support both modes on one page).
+if (is_page_template('page-templates/chat-with-nexi.php')) {
+    $show_footer_block = false;
+}
+
 
 if ($show_footer_block) {
     ?>
