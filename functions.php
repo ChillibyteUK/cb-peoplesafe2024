@@ -44,11 +44,29 @@ function theme_enqueue_styles()
     $js_version = $theme_version . '.' . filemtime(get_stylesheet_directory() . $theme_scripts);
     
     wp_enqueue_script('child-understrap-scripts', get_stylesheet_directory_uri() . $theme_scripts, array(), $js_version, true);
+
+    // Site navigation: standalone, dependency-free and excluded from NitroPack (see below),
+    // so the menu works even if the delayed script chain above stalls.
+    $nav_script = '/js/navigation.js';
+    wp_enqueue_script('cb-navigation', get_stylesheet_directory_uri() . $nav_script, array(), filemtime(get_stylesheet_directory() . $nav_script), true);
     if (is_singular() && comments_open() && get_option('thread_comments')) {
         wp_enqueue_script('comment-reply');
     }
 }
 add_action('wp_enqueue_scripts', 'theme_enqueue_styles');
+
+/**
+ * Keep the navigation script out of NitroPack's "Delay JavaScript" / script reordering.
+ *
+ * NitroPack otherwise swaps enqueued scripts for its own loader chain and only runs them
+ * (and fires DOMContentLoaded) once the whole chain has loaded or the visitor interacts.
+ */
+add_filter('script_loader_tag', function ($tag, $handle) {
+    if ('cb-navigation' === $handle && false === strpos($tag, 'nitro-exclude')) {
+        $tag = str_replace('<script ', '<script nitro-exclude ', $tag);
+    }
+    return $tag;
+}, 10, 2);
 
 /**
  * Favicon: use a single, stable /favicon.ico at the web root for both browsers and
